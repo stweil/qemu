@@ -51,6 +51,7 @@
 #include "net/net.h"
 #include "net/eth.h"
 #include "hw/nvram/eeprom93xx.h"
+#include "system/physmem.h"
 #include "system/system.h"
 #include "system/dma.h"
 #include "system/reset.h"
@@ -846,7 +847,7 @@ static void tx_command(EEPRO100State *s)
             logout("bad TCB array address 0x%04x (simplified mode)\n", tbd_array);
             UNEXPECTED();
         } else {
-            cpu_physical_memory_read(tbd_address, &buf[0], tcb_bytes);
+            physical_memory_read(tbd_address, &buf[0], tcb_bytes);
         }
     } else {
         /* Flexible mode. */

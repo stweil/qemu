@@ -38,6 +38,7 @@
 #include "pc.h"
 #include "net/net.h"
 #include "qemu/timer.h"
+#include "system/physmem.h"
 
 #include <sys/shm.h>
 #include <sys/socket.h>
@@ -422,7 +423,7 @@ void Atheros_WLAN_handleRxBuffer(Atheros_WLANState *s, struct mac80211_frame *fr
         return;
     }
 
-    cpu_physical_memory_read(s->receive_queue_address, (uint8_t *)&desc, sizeof(desc));
+    physical_memory_read(s->receive_queue_address, (uint8_t *)&desc, sizeof(desc));
 
     /*
      * Put some good base-data into
@@ -451,8 +452,8 @@ void Atheros_WLAN_handleRxBuffer(Atheros_WLANState *s, struct mac80211_frame *fr
     /*
      * Write descriptor and packet back to DMA memory...
      */
-    cpu_physical_memory_write(s->receive_queue_address, (uint8_t *)&desc, sizeof(desc));
-    cpu_physical_memory_write((hwaddr)desc.ds_data, (uint8_t *)frame, sizeof(struct mac80211_frame));
+    physical_memory_write(s->receive_queue_address, (uint8_t *)&desc, sizeof(desc));
+    physical_memory_write((hwaddr)desc.ds_data, (uint8_t *)frame, sizeof(struct mac80211_frame));
 
     /*
      * Set address to next position
@@ -501,7 +502,7 @@ void Atheros_WLAN_handleTxBuffer(Atheros_WLANState *s, uint32_t queue)
         return;
     }
 
-    cpu_physical_memory_read(s->transmit_queue_address[queue], (uint8_t *)&desc, sizeof(desc));
+    physical_memory_read(s->transmit_queue_address[queue], (uint8_t *)&desc, sizeof(desc));
 
     if (s->transmit_queue_processed[queue]) {
         /*
@@ -518,7 +519,7 @@ void Atheros_WLAN_handleTxBuffer(Atheros_WLANState *s, uint32_t queue)
         /*
          * And now get the frame we really have to process...
          */
-        cpu_physical_memory_read(s->transmit_queue_address[queue], (uint8_t *)&desc, sizeof(desc));
+        physical_memory_read(s->transmit_queue_address[queue], (uint8_t *)&desc, sizeof(desc));
     }
 
     uint32_t segment_len, frame_length = 0, more;
@@ -529,7 +530,7 @@ void Atheros_WLAN_handleTxBuffer(Atheros_WLANState *s, uint32_t queue)
         more = tx_desc->tx_control_1 & AR5K_AR5211_DESC_TX_CTL1_MORE;
         segment_len = tx_desc->tx_control_1 & AR5K_AR5212_DESC_TX_CTL1_BUF_LEN;
 
-        cpu_physical_memory_read((hwaddr)desc.ds_data, frame_pos, segment_len);
+        physical_memory_read((hwaddr)desc.ds_data, frame_pos, segment_len);
         frame_pos += segment_len;
         frame_length += segment_len;
 
@@ -566,7 +567,7 @@ void Atheros_WLAN_handleTxBuffer(Atheros_WLANState *s, uint32_t queue)
          *
          * Write descriptor back to DMA memory...
          */
-        cpu_physical_memory_write(s->transmit_queue_address[queue], (uint8_t *)&desc, sizeof(desc));
+        physical_memory_write(s->transmit_queue_address[queue], (uint8_t *)&desc, sizeof(desc));
 
         if (more && frame_length < sizeof(frame)) {
             /*
@@ -580,7 +581,7 @@ void Atheros_WLAN_handleTxBuffer(Atheros_WLANState *s, uint32_t queue)
              * way and not mess it up :-)
              */
             s->transmit_queue_address[queue] = (hwaddr)desc.ds_link;
-            cpu_physical_memory_read(s->transmit_queue_address[queue], (uint8_t *)&desc, sizeof(desc));
+            physical_memory_read(s->transmit_queue_address[queue], (uint8_t *)&desc, sizeof(desc));
         }
     } while (more && frame_length < sizeof(frame));
 

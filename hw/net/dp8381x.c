@@ -41,6 +41,7 @@
 #include "hw.h"
 #include "net/net.h"
 #include "pci/pci.h"
+#include "system/physmem.h"
 #include "eeprom93xx.h"
 
 /*****************************************************************************
@@ -289,7 +290,7 @@ typedef enum {
 static void dp8381x_stl_le_phys(hwaddr addr, uint32_t val)
 {
     val = cpu_to_le32(val);
-    cpu_physical_memory_write(addr, (const uint8_t *)&val, sizeof(val));
+    physical_memory_write(addr, (const uint8_t *)&val, sizeof(val));
 }
 
 static uint32_t op_reg_read(DP8381xState * s, uint32_t addr)
@@ -496,7 +497,7 @@ nic_receive(NetClientState *ncs, const uint8_t *buf, size_t size)
 
     rx_descriptor_t rx;
     uint32_t rxdp = op_reg_read(s, DP8381X_RXDP);
-    cpu_physical_memory_read(rxdp, (uint8_t *) & rx, sizeof(rx));
+    physical_memory_read(rxdp, (uint8_t *) & rx, sizeof(rx));
     uint32_t rxlink = le32_to_cpu(rx.link);
     uint32_t cmdsts = le32_to_cpu(rx.cmdsts);
     uint32_t bufptr = le32_to_cpu(rx.bufptr);
@@ -514,7 +515,7 @@ nic_receive(NetClientState *ncs, const uint8_t *buf, size_t size)
         logout("wrong owner flag for receive buffer\n");
     }
 
-    cpu_physical_memory_write(bufptr, buf, size);
+    physical_memory_write(bufptr, buf, size);
     cmdsts &= ~CMDSTS_MORE;
     cmdsts &= ~CMDSTS_SIZE;
     cmdsts |= (size & CMDSTS_SIZE);
@@ -542,7 +543,7 @@ static void dp8381x_transmit(DP8381xState * s)
     uint32_t txdp = op_reg_read(s, DP8381X_TXDP);
     TRACE(LOG_TX, logout("txdp 0x%08x\n", txdp));
     while (txdp != 0) {
-        cpu_physical_memory_read(txdp, (uint8_t *) & tx, sizeof(tx));
+        physical_memory_read(txdp, (uint8_t *) & tx, sizeof(tx));
         uint32_t txlink = le32_to_cpu(tx.link);
         uint32_t cmdsts = le32_to_cpu(tx.cmdsts);
         uint32_t bufptr = le32_to_cpu(tx.bufptr);
@@ -556,7 +557,7 @@ static void dp8381x_transmit(DP8381xState * s)
             break;
         }
         assert(size + length < sizeof(buffer));
-        cpu_physical_memory_read(bufptr, buffer + size, length);
+        physical_memory_read(bufptr, buffer + size, length);
         size += length;
         if (cmdsts & CMDSTS_INTR) {
             dp8381x_interrupt(s, ISR_TXDESC);

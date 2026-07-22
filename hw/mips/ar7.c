@@ -66,6 +66,7 @@
 #include "hw/pci/pci.h"
 
 #include "chardev/char.h"        /* qemu_chr_fe_printf */
+#include "system/physmem.h"
 #include "system/system.h"      /* serial_hd */
 #include "qemu/timer.h"         /* QEMU_CLOCK_VIRTUAL */
 
@@ -1708,7 +1709,7 @@ static void emac_transmit(CpmacState *s, unsigned offset, uint32_t address)
         loop:
 
         length = 0;
-        cpu_physical_memory_read(address, (uint8_t *) & tcb, sizeof(tcb));
+        physical_memory_read(address, (uint8_t *) & tcb, sizeof(tcb));
         uint32_t next = le32_to_cpu(tcb.next);
         uint32_t addr = le32_to_cpu(tcb.buff);
         uint32_t bufferlength = le32_to_cpu(tcb.length);
@@ -1723,7 +1724,7 @@ static void emac_transmit(CpmacState *s, unsigned offset, uint32_t address)
               ("buffer 0x%08x, next 0x%08x, buff 0x%08x, flags 0x%08x, len 0x%08x, total 0x%08x",
                address, next, addr, flags, bufferlength, packetlength));
         assert(length + packetlength <= MAX_ETH_FRAME_SIZE);
-        cpu_physical_memory_read(addr, buffer + length, bufferlength);
+        physical_memory_read(addr, buffer + length, bufferlength);
         length += bufferlength;
         assert(packetlength == bufferlength);
         /* Next assertions normally raise host interrupt. */
@@ -3461,7 +3462,7 @@ static ssize_t ar7_nic_receive(NetClientState *ncs,
         TRACE(RXTX, logout("no buffer available, frame ignored"));
     } else {
         cpphy_rcb_t rcb;
-        cpu_physical_memory_read(dp, (uint8_t *) & rcb, sizeof(rcb));
+        physical_memory_read(dp, (uint8_t *) & rcb, sizeof(rcb));
         uint32_t addr = le32_to_cpu(rcb.buff);
         uint32_t length = le32_to_cpu(rcb.length);
         uint32_t mode = le32_to_cpu(rcb.mode);
@@ -3483,8 +3484,8 @@ static ssize_t ar7_nic_receive(NetClientState *ncs,
             mode |= flags;
             rcb.length = cpu_to_le32(size);
             rcb.mode = cpu_to_le32(mode);
-            cpu_physical_memory_write(addr, buf, size);
-            cpu_physical_memory_write(dp, (uint8_t *) & rcb, sizeof(rcb));
+            physical_memory_write(addr, buf, size);
+            physical_memory_write(dp, (uint8_t *) & rcb, sizeof(rcb));
             reg_write(cpmac, CPMAC_RX0HDP + 4 * channel, rcb.next);
             reg_write(cpmac, CPMAC_RX0CP + 4 * channel, dp);
             reg_set(cpmac, CPMAC_RXINTSTATRAW, BIT(channel));
@@ -3762,7 +3763,7 @@ static void kernel_init(CPUMIPSState *env)
     if (loaderparams.kernel_cmdline && *loaderparams.kernel_cmdline) {
         /* Load kernel parameters (argv, envp) from file. */
 #if 0 // TBD
-        // TODO: use cpu_physical_memory_write(bdloc, (void *)kernel_cmdline, len + 1)
+        // TODO: use physical_memory_write(bdloc, (void *)kernel_cmdline, len + 1)
         uint8_t *address = qemu_get_ram_ptr(INITRD_LOAD_ADDR - KERNEL_LOAD_ADDR);
         int argc;
         uint32_t *argv;

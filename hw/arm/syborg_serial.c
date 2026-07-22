@@ -26,6 +26,7 @@
 #include "qemu/osdep.h"
 #include "hw/core/sysbus.h"
 #include "chardev/char.h"
+#include "system/physmem.h"
 #include "syborg.h"
 
 //#define DEBUG_SYBORG_SERIAL
@@ -121,7 +122,7 @@ static void do_dma_tx(SyborgSerialState *s, uint32_t count)
     if (s->chr != NULL) {
         /* optimize later. Now, 1 byte per iteration */
         while (count--) {
-            cpu_physical_memory_read(s->dma_tx_ptr, &ch, 1);
+            physical_memory_read(s->dma_tx_ptr, &ch, 1);
             qemu_chr_fe_write(s->chr, &ch, 1);
             s->dma_tx_ptr++;
         }
@@ -148,7 +149,7 @@ static void dma_rx_start(SyborgSerialState *s, uint32_t len)
 
     while (len--) {
         ch = fifo_pop(s);
-        cpu_physical_memory_write(dest, &ch, 1);
+        physical_memory_write(dest, &ch, 1);
         dest++;
     }
     s->dma_rx_ptr = dest;
@@ -249,7 +250,7 @@ static void syborg_serial_receive(void *opaque, const uint8_t *buf, int size)
 
     if (s->dma_rx_size) {
         /* Place it in the DMA buffer.  */
-        cpu_physical_memory_write(s->dma_rx_ptr, buf, size);
+        physical_memory_write(s->dma_rx_ptr, buf, size);
         s->dma_rx_size -= size;
         s->dma_rx_ptr += size;
     } else {

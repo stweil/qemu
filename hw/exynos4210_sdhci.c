@@ -19,6 +19,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "system/physmem.h"
 #include "sdhci.h"
 
 #define EXYNOS4_SDHC_CAPABILITIES    0x05E80080
@@ -119,9 +120,9 @@ static void exynos4210_sdhci_start_adma(SDHCIState *sdhci)
         entry_addr = (hwaddr)(sdhci->admasysaddr & 0xFFFFFFFFull);
 
         /* fetch next entry from descriptor table */
-        cpu_physical_memory_read(entry_addr + 4, (uint8_t *)(&addr), 4);
-        cpu_physical_memory_read(entry_addr + 2, (uint8_t *)(&length), 2);
-        cpu_physical_memory_read(entry_addr, (uint8_t *)(&attributes), 1);
+        physical_memory_read(entry_addr + 4, (uint8_t *)(&addr), 4);
+        physical_memory_read(entry_addr + 2, (uint8_t *)(&length), 2);
+        physical_memory_read(entry_addr, (uint8_t *)(&attributes), 1);
         DPRINT_L1("ADMA loop: addr=0x%08x, len=%d, attr=%x\n",
                 addr, length, attributes);
 
@@ -163,7 +164,7 @@ static void exynos4210_sdhci_start_adma(SDHCIState *sdhci)
                         sdhci->data_count = block_size;
                         length -= block_size - begin;
                     }
-                    cpu_physical_memory_write(addr, &sdhci->fifo_buffer[begin],
+                    physical_memory_write(addr, &sdhci->fifo_buffer[begin],
                             sdhci->data_count - begin);
                     addr += sdhci->data_count - begin;
                     if (sdhci->data_count == block_size) {
@@ -186,7 +187,7 @@ static void exynos4210_sdhci_start_adma(SDHCIState *sdhci)
                         sdhci->data_count = block_size;
                         length -= block_size - begin;
                     }
-                    cpu_physical_memory_read(addr,
+                    physical_memory_read(addr,
                             &sdhci->fifo_buffer[begin], sdhci->data_count);
                     addr += sdhci->data_count - begin;
                     if (sdhci->data_count == block_size) {

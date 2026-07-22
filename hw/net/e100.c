@@ -43,6 +43,7 @@
 #include "pci/pci.h"
 #include "net/net.h"
 #include "qemu/sockets.h"
+#include "system/physmem.h"
 
 // Alias for Control/Status register read/write
 #define CSR_STATUS  scb_status
@@ -895,7 +896,7 @@ static void e100_self_test(uint32_t res_addr)
 
     test_res.st_sign = (uint32_t)-1;
     test_res.st_result = 0; // Our self test always success
-    cpu_physical_memory_write(res_addr, &test_res, sizeof(test_res));
+    physical_memory_write(res_addr, &test_res, sizeof(test_res));
 
     logout("Write self test result to %#x\n", res_addr);
 }
@@ -1303,7 +1304,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
     while (1)
     {
         cb_addr = s->cu_base + s->cu_offset;
-        cpu_physical_memory_read(cb_addr, &cb, sizeof(cb));
+        physical_memory_read(cb_addr, &cb, sizeof(cb));
 
 
         switch ( cb.cmd )
@@ -1312,7 +1313,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                 /* Do nothing */
                 break;
             case CBL_IASETUP:
-                cpu_physical_memory_read(cb_addr + 8, &s->conf.macaddr.a[0],
+                physical_memory_read(cb_addr + 8, &s->conf.macaddr.a[0],
                                          sizeof(s->conf.macaddr.a));
                 e100_dump("Setup Individual Address:", &s->conf.macaddr.a[0], 6);
                 break;
@@ -1321,7 +1322,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                     i82557_cfg_t *cfg = &s->config;
 
                     assert(sizeof(s->config) == 22);
-                    cpu_physical_memory_read(cb_addr + 8, cfg,
+                    physical_memory_read(cb_addr + 8, cfg,
                                              sizeof(s->config));
                     logout("Setup card configuration:"
                             "\tbyte count:%d\n"
@@ -1371,7 +1372,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                     uint16_t mult_list_count = 0;
                     uint16_t size = 0;
 
-                    cpu_physical_memory_read(cb_addr + 8, &mult_list_count, 2);
+                    physical_memory_read(cb_addr + 8, &mult_list_count, 2);
                     mult_list_count = (mult_list_count << 2) >> 2;
 
                     if ( !mult_list_count )
@@ -1383,7 +1384,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                     }
                     size = mult_list_count > sizeof(s->mult_list) ?
                         sizeof(s->mult_list) : mult_list_count;
-                    cpu_physical_memory_read(cb_addr + 12, &s->mult_list[0], size);
+                    physical_memory_read(cb_addr + 12, &s->mult_list[0], size);
 
                     e100_dump("Setup Multicast list: ", &s->mult_list[0], size);
                     break;
@@ -1410,7 +1411,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
 
                     assert( len < sizeof(s->pkt_buf));
 
-                    cpu_physical_memory_read(cb_addr, &tx, sizeof(tx));
+                    physical_memory_read(cb_addr, &tx, sizeof(tx));
                     tbd_array = le32_to_cpu(tx.tbd.tx_desc_addr);
                     tcb_bytes = le16_to_cpu(tx.tbd.tcb_bytes);
                     // Indicate use what mode to transmit(simple or flexible)
@@ -1437,7 +1438,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                         if ( !tcb_bytes || tcb_bytes > sizeof(s->pkt_buf) )
                             break;
 
-                        cpu_physical_memory_read(cb_addr+16, &s->pkt_buf[0], tcb_bytes);
+                        physical_memory_read(cb_addr+16, &s->pkt_buf[0], tcb_bytes);
                         len = tcb_bytes;
                         logout("simple mode(size=%d)\n", len);
 
@@ -1461,7 +1462,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
 
                             for ( i=0; i<tx.tbd.tbd_num; i++ )
                             {
-                                cpu_physical_memory_read(tbd_array, &tx_buf,
+                                physical_memory_read(tbd_array, &tx_buf,
                                         sizeof(tx_buf));
                                 tx_buf.is_el_set &= 0x1;
                                 tx_buf.size &= 0x7fff;
@@ -1475,7 +1476,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                                     continue;
                                 }
 
-                                cpu_physical_memory_read(tx_buf.addr, &s->pkt_buf[len],
+                                physical_memory_read(tx_buf.addr, &s->pkt_buf[len],
                                         tx_buf.size);
 
                                 logout("TBD (standard mode): buf addr %#x, size %d, el:%#x\n",
@@ -1500,7 +1501,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                             for ( ; i<2 && i<tx.tbd.tbd_num; i++ )
                             {
 
-                                cpu_physical_memory_read(tbd_array, &tx_buf,
+                                physical_memory_read(tbd_array, &tx_buf,
                                         sizeof(tx_buf));
                                 tx_buf.is_el_set &= 0x1;
                                 tbd_addr += 8;
@@ -1525,7 +1526,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
 
                                 logout("TBD (extended mode): buf addr %#08x, size %#04x, el:%#x\n",
                                         tx_buf.addr, tx_buf.size, tx_buf.is_el_set);
-                                cpu_physical_memory_read(tx_buf.addr, &s->pkt_buf[len],
+                                physical_memory_read(tx_buf.addr, &s->pkt_buf[len],
                                         tx_buf.size);
 
                                 len += tx_buf.size;
@@ -1547,12 +1548,12 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                                  */
                                 for ( ; i<tx.tbd.tbd_num; i++ )
                                 {
-                                    cpu_physical_memory_read(tbd_addr, &tx_buf,
+                                    physical_memory_read(tbd_addr, &tx_buf,
                                             sizeof(tx_buf));
                                     tx_buf.is_el_set &= 0x1;
                                     tbd_addr += 8;
 
-                                    cpu_physical_memory_read(tx_buf.addr, &s->pkt_buf[len],
+                                    physical_memory_read(tx_buf.addr, &s->pkt_buf[len],
                                             tx_buf.size);
                                     logout("TBD (extended mode): buf addr 0x%#08x, size 0x%#04x\n",
                                             tx_buf.addr, tx_buf.size);
@@ -1606,7 +1607,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
                     /* Don't support load marco code, just dump it */
                     #define MICRO_CODE_LEN 256
                     uint8_t micro_code[MICRO_CODE_LEN] = {0};
-                    cpu_physical_memory_read(cb_addr+8, micro_code, MICRO_CODE_LEN);
+                    physical_memory_read(cb_addr+8, micro_code, MICRO_CODE_LEN);
                     e100_dump("Load micro code:", micro_code, MICRO_CODE_LEN);
                 }
 #endif
@@ -1628,7 +1629,7 @@ static void e100_execute_cb_list(E100State *s, int is_resume)
         cb.c = 1;
         cb.ok = 1;
         // Only update C bit and OK bit field in TCB
-        cpu_physical_memory_write(cb_addr, &cb, 2);
+        physical_memory_write(cb_addr, &cb, 2);
 
         logout("Finished a command from CB list:\n"
                 "\tok:%d\n"
@@ -1682,7 +1683,7 @@ static void dump_statistics(E100State * s, uint32_t complete_word)
      * and always 0.
      */
     s->statistics.complete_word = complete_word;
-    cpu_physical_memory_write(s->statsaddr, &s->statistics,
+    physical_memory_write(s->statsaddr, &s->statistics,
                               sizeof(s->statistics));
 
 }
@@ -1724,7 +1725,7 @@ static void e100_cu_command(E100State *s, uint8_t val)
                     logout("Illegal resume form IDLE\n");
                 }
 
-                cpu_physical_memory_read(previous_cb, &cb, sizeof(cb));
+                physical_memory_read(previous_cb, &cb, sizeof(cb));
 
                 //FIXME: Need any speical handle when CU is active ?
 
@@ -2196,7 +2197,7 @@ nic_receive(NetClientState *ncs, const uint8_t *buf, size_t size)
     }
 
     rfd_addr = s->ru_base + s->ru_offset;
-    cpu_physical_memory_read(rfd_addr, &rfd, sizeof(rfd_t));
+    physical_memory_read(rfd_addr, &rfd, sizeof(rfd_t));
 
     if ( size > MAX_ETH_FRAME_SIZE+4 )
     {
@@ -2281,8 +2282,8 @@ nic_receive(NetClientState *ncs, const uint8_t *buf, size_t size)
             rfd.s, rfd.el, rfd.link_addr, rfd.count,
             rfd.f, rfd.eof, rfd.size);
 
-    cpu_physical_memory_write(rfd_addr, &rfd, sizeof(rfd));
-    cpu_physical_memory_write(rfd_addr + sizeof(rfd_t), buf, size);
+    physical_memory_write(rfd_addr, &rfd, sizeof(rfd));
+    physical_memory_write(rfd_addr + sizeof(rfd_t), buf, size);
     s->statistics.rx_good_frames ++;
     s->ru_offset = le32_to_cpu(rfd.link_addr);
 
