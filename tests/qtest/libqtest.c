@@ -21,12 +21,6 @@
 #include <sys/wait.h>
 #include <sys/un.h>
 #endif /* _WIN32 */
-#ifdef __linux__
-#include <sys/prctl.h>
-#endif /* __linux__ */
-#ifdef __FreeBSD__
-#include <sys/procctl.h>
-#endif /* __FreeBSD__ */
 
 #include "libqtest.h"
 #include "libqmp.h"
@@ -1165,6 +1159,7 @@ bool qtest_has_accel(const char *accel_name)
     g_autofree char *accel_type = NULL;
 
     if (g_str_equal(accel_name, "kvm")) {
+#ifdef CONFIG_KVM_TARGETS
         int i;
         const char *arch = qtest_get_arch();
         const char *targets[] = { CONFIG_KVM_TARGETS };
@@ -1176,6 +1171,7 @@ bool qtest_has_accel(const char *accel_name)
                 }
             }
         }
+#endif
         return false;
     }
 
