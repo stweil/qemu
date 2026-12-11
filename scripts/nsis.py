@@ -157,7 +157,7 @@ def main():
             makensis += ["-DW64"]
 
         makensis += args.nsisargs
-        subprocess.run(makensis)
+        subprocess.run(makensis, check=True)
     finally:
         print("Done.")
 
