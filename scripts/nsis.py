@@ -126,15 +126,8 @@ def main():
                 print("Copying '%s' to '%s'" % (dep, dllfile))
                 shutil.copy(dep, dllfile)
 
-        iconsdir = "/mingw32/share/icons"
-        if args.cpu == "x86_64":
-            iconsdir = "/mingw64/share/icons"
-        elif args.cpu == "aarch64":
-            iconsdir = "/clangarm64/share/icons"
-        if os.path.exists(
-            "/usr/" + args.cpu + "-w64-mingw32/sys-root/mingw/share/icons"
-        ):
-            iconsdir = "/usr/" + args.cpu + "-w64-mingw32/sys-root/mingw/share/icons"
+        # The icons are installed next to the directory with the DLL files.
+        iconsdir = os.path.join(os.path.dirname(args.dlldir), "share", "icons")
 
         makensis = [
             "makensis",
