@@ -107,6 +107,9 @@ struct BaumChardev {
     uint8_t out_buf_used, out_buf_ptr;
 
     QEMUTimer *cellCount_timer;
+#ifdef _WIN32
+    QEMUTimer *poll_timer;
+#endif
 };
 typedef struct BaumChardev BaumChardev;
 
@@ -562,6 +565,50 @@ static void baum_send_key2(BaumChardev *baum, uint8_t type, uint8_t value,
     baum_write_packet(baum, packet, sizeof(packet));
 }
 
+static void baum_chr_read(void *opaque);
+
+#ifdef _WIN32
+/*
+ * BrlAPI for Windows reads from its pipe or socket with overlapped I/O and
+ * signals a private event, so the main loop has no handle to wait for.
+ * Poll for key presses instead.
+ */
+#define BAUM_POLL_INTERVAL_MS 10
+
+static void baum_poll_timer_cb(void *opaque)
+{
+    BaumChardev *baum = BAUM_CHARDEV(opaque);
+
+    baum_chr_read(baum);
+    if (baum->brlapi) {
+        timer_mod(baum->poll_timer, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) +
+                                    BAUM_POLL_INTERVAL_MS);
+    }
+}
+#endif
+
+/* Start calling baum_chr_read() when BrlAPI has key presses. */
+static void baum_watch_brlapi(BaumChardev *baum)
+{
+#ifdef _WIN32
+    baum->poll_timer = timer_new_ms(QEMU_CLOCK_REALTIME, baum_poll_timer_cb,
+                                    baum);
+    timer_mod(baum->poll_timer, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) +
+                                BAUM_POLL_INTERVAL_MS);
+#else
+    qemu_set_fd_handler(baum->brlapi_fd, baum_chr_read, NULL, baum);
+#endif
+}
+
+static void baum_unwatch_brlapi(BaumChardev *baum)
+{
+#ifdef _WIN32
+    timer_del(baum->poll_timer);
+#else
+    qemu_set_fd_handler(baum->brlapi_fd, NULL, NULL, NULL);
+#endif
+}
+
 /* We got some data on the BrlAPI socket */
 static void baum_chr_read(void *opaque)
 {
@@ -677,7 +724,7 @@ static void baum_chr_read(void *opaque)
     }
     if (ret == -1 && (brlapi_errno != BRLAPI_ERROR_LIBCERR || errno != EINTR)) {
         brlapi_perror("baum: brlapi_readKey");
-        qemu_set_fd_handler((size_t)baum->brlapi_fd, NULL, NULL, NULL);
+        baum_unwatch_brlapi(baum);
         brlapi__closeConnection(baum->brlapi);
         g_free(baum->brlapi);
         baum->brlapi = NULL;
@@ -691,16 +738,19 @@ static void char_braille_finalize(Object *obj)
     timer_free(baum->cellCount_timer);
     if (baum->brlapi) {
         /*
-         * baum_chr_open() registered brlapi_fd with the main loop via
-         * qemu_set_fd_handler(); unregister it before tearing the
-         * connection down so a later chardev-remove cannot dispatch
-         * baum_chr_read() with a dangling opaque.
+         * baum_chr_open() registered baum_chr_read() with the main loop;
+         * unregister it before tearing the connection down so a later
+         * chardev-remove cannot dispatch baum_chr_read() with a dangling
+         * opaque.
          */
-        qemu_set_fd_handler((size_t)baum->brlapi_fd, NULL, NULL, NULL);
+        baum_unwatch_brlapi(baum);
         brlapi__closeConnection(baum->brlapi);
         g_free(baum->brlapi);
         baum->brlapi = NULL;
     }
+#ifdef _WIN32
+    timer_free(baum->poll_timer);
+#endif
 }
 
 static bool baum_chr_open(Chardev *chr, ChardevBackend *backend, Error **errp)
@@ -723,14 +773,7 @@ static bool baum_chr_open(Chardev *chr, ChardevBackend *backend, Error **errp)
 
     baum->cellCount_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, baum_cellCount_timer_cb, baum);
 
-    /*
-     * On Windows, brlapi_fd is a pointer, which is being used here
-     * as an integer, but in practice it seems to work
-     */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic warning "-Wint-conversion"
-    qemu_set_fd_handler((size_t)baum->brlapi_fd, baum_chr_read, NULL, baum);
-#pragma GCC diagnostic pop
+    baum_watch_brlapi(baum);
 
     qemu_chr_be_event(chr, CHR_EVENT_OPENED);
     return true;
