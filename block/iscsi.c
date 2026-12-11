@@ -25,9 +25,10 @@
 
 #include "qemu/osdep.h"
 
+#if !defined(_WIN32)
 #include <poll.h>
+#endif
 #include <math.h>
-#include <arpa/inet.h>
 #include "system/system.h"
 #include "qemu/config-file.h"
 #include "qemu/error-report.h"
